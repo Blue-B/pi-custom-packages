@@ -68,7 +68,9 @@ switch ($Mode) {
     $matchedTitle = $match.Title
     $hWnd = $match.Handle
 
-    if ($BringToFront -or $match.Minimized) {
+    # Restoring a minimized window would pop it over the user's game or browser and take focus.
+    if ($match.Minimized -and -not $BringToFront) { throw "window is minimized; capturing it would restore it and take the user's focus. Pass bring_to_front only if the user agreed" }
+    if ($BringToFront) {
       [void][WinShotNative]::ShowWindow($hWnd, 9)
       [void][WinShotNative]::SetForegroundWindow($hWnd)
       Start-Sleep -Milliseconds 250

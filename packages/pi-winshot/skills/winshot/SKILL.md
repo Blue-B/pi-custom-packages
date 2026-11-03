@@ -16,12 +16,23 @@ Capture and edit screenshots of the **Windows host** from inside a WSL pi sessio
 - `winshot_mask` — black-out / pixelate / blur one or more rectangles to hide sensitive info.
 - `winshot_resize` — scale a PNG (use before sending huge captures to the model).
 - `winshot_info` — width × height of a PNG.
-- `winshot_ui_tree` — read a window as **text** (UI Automation): buttons, links, inputs with values, checkboxes, each with a ref (`e12`); `rects=true` adds screen rects for region capture/mask. ~1s, a few hundred tokens instead of an image.
-- `winshot_ui_act` — `click` / `type` / `focus` an element by ref. No mouse movement, window need not be in front.
+- `winshot_ui_tree` — read a window as **text** (native UI Automation): buttons, links, inputs with values, checkboxes, list/tree items, each with a ref (`e12`). Long lists show 25 items; `filter` prints only matching lines; `rects=true` adds screen rects for region capture/mask. ~1s, a few hundred tokens instead of an image.
+- `winshot_ui_wait` — poll the tree until an element containing `text` appears (or `gone=true`: disappears). Use instead of sleeping.
+- `winshot_ui_act` — `click` / `type` / `check` / `uncheck` / `select` / `expand` / `collapse` / `scroll` / `focus` an element by ref. No mouse movement, window need not be in front.
+
+## Never disturb the user
+
+The user keeps working (gaming, browsing, typing) while you operate other windows. Their foreground window and keyboard must not move.
+
+- Reading (`winshot_ui_tree`, `winshot_ui_wait`, `winshot_list_windows`, `winshot_capture mode=window` on a visible window) never changes focus.
+- `winshot_ui_act` on classic Win32/WinForms inputs, buttons, checkboxes, lists and combo boxes sends plain window messages: never activates the window. The result says `via window message`.
+- Other controls (WPF, UWP, Electron, tree items) go `via UI Automation`. Some apps bring themselves forward on these calls; the result then ends with `WARNING: the target app came to the foreground`. Tell the user and avoid repeating such actions while they are busy.
+- `focus` and `bring_to_front` take the user's foreground by design. Use them only after the user agreed; the tool refuses `focus` without `allow_foreground=true` and refuses to capture a minimized window without `bring_to_front=true`.
+- Minimized windows cannot be operated without restoring them (which takes focus): ask the user to restore it, or skip.
 
 ## Decision flow
 
-0. **Need to read or operate a native app?** Start with `winshot_ui_tree`, act with `winshot_ui_act`, re-read the tree after anything that changes the screen. Use a screenshot only when the tree is nearly empty (custom-drawn apps: games, KakaoTalk, Steam) or you need to see the visual layout. For web pages use the browser tool (`ab`); Chrome does not expose page content here.
+0. **Need to read or operate a native app?** Start with `winshot_ui_tree` (use `filter` to find one element cheaply), act with `winshot_ui_act`, wait with `winshot_ui_wait`, re-read the tree after anything that changes the screen. Use a screenshot only when the tree is nearly empty (custom-drawn apps: games, KakaoTalk, Steam) or you need to see the visual layout. For web pages use the browser tool (`ab`); Chrome does not expose page content here.
 
 1. **What does the user want?**
    - A specific app/window → `winshot_list_windows` to find the title → `winshot_capture` with `mode=window`.
@@ -48,7 +59,7 @@ Capture and edit screenshots of the **Windows host** from inside a WSL pi sessio
 
 ## Limits
 
-- **Minimized windows**: pass `bring_to_front=true` to restore + foreground before capture.
+- **Minimized windows**: capture refuses them; `bring_to_front=true` restores + foregrounds first, which takes the user's focus, so only with consent.
 - **DRM-protected video** (Netflix, some DRM players): `PrintWindow` returns a black frame.
 - **Hardware-overlay games / Electron edge cases**: if `PrintWindow` produces partial-black output, retry with `bring_to_front=true` (falls back to a true screen grab of the window rect).
 

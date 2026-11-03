@@ -12,7 +12,8 @@
  *   - winshot_resize              resize keeping aspect ratio
  *   - winshot_info                report PNG dimensions
  *   - winshot_ui_tree             UI Automation text tree of a window, with refs
- *   - winshot_ui_act              click / type / focus an element by ref
+ *   - winshot_ui_wait             poll the tree until an element appears / disappears
+ *   - winshot_ui_act              click / type / check / select / expand ... an element by ref
  *
  * Commands:
  *   /winshot full          capture full screen and attach
@@ -23,7 +24,7 @@
  * Zero external dependencies: just powershell.exe + .NET System.Drawing.
  */
 import { spawn, execFileSync } from "node:child_process";
-import { mkdir, readFile, stat } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { existsSync, unlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -269,21 +270,28 @@ export default function winshot(pi: ExtensionAPI): void {
 	const firstLine = (r: PSResult) =>
 		(r.stderr || r.stdout).trim().split(/\r?\n/)[0];
 
-	// ----- ui_tree / ui_act ----------------------------------------------------
+	// ----- ui_tree / ui_wait / ui_act ------------------------------------------
 
 	pi.registerTool({
 		name: "winshot_ui_tree",
 		label: "Read window UI tree",
 		description:
-			"Read a Windows window as text via UI Automation: buttons, links, inputs (with current value), checkboxes, " +
-			"each with a ref (e1, e2, ...). Far cheaper and more exact than a screenshot; try this first " +
-			"for native apps (Explorer, Settings, Control Panel, Office, WinForms/WPF). Then act with winshot_ui_act. " +
-			"Custom-drawn apps (games, KakaoTalk, Steam) expose almost nothing: fall back to winshot_capture. " +
+			"Read a Windows window as text via native UI Automation: buttons, links, inputs (with current value), checkboxes, " +
+			"list/tree items, each with a ref (e1, e2, ...). Far cheaper and more exact than a screenshot; try this first " +
+			"for desktop apps (Explorer, Settings, Office, WinForms/WPF, Win32, Electron/Steam). Then act with winshot_ui_act. " +
+			"Long lists show their first 25 items; pass filter to find a specific one. Reading never changes focus. " +
+			"Games and other custom-drawn apps expose almost nothing: fall back to winshot_capture. " +
 			"For web pages use the browser tool (ab), not this.",
 		parameters: Type.Object({
 			title: Type.String({
 				description: "case-insensitive substring of the window title",
 			}),
+			filter: Type.Optional(
+				Type.String({
+					description:
+						"only print element lines containing this text (case-insensitive); refs still cover the whole window",
+				}),
+			),
 			max_nodes: Type.Optional(
 				Type.Integer({ minimum: 1, description: "walk limit, default 300" }),
 			),
@@ -297,6 +305,7 @@ export default function winshot(pi: ExtensionAPI): void {
 		executionMode: "sequential",
 		execute: async (_id, params, signal) => {
 			const args = ["-Op", "tree", "-Title", shellQuote(params.title)];
+			if (params.filter) args.push("-Filter", shellQuote(params.filter));
 			if (params.max_nodes != null)
 				args.push("-MaxNodes", String(params.max_nodes));
 			if (params.rects) args.push("-Rects");
@@ -310,21 +319,79 @@ export default function winshot(pi: ExtensionAPI): void {
 	});
 
 	pi.registerTool({
+		name: "winshot_ui_wait",
+		label: "Wait for UI element",
+		description:
+			"Poll a window's UI tree until an element line contains `text` (or, with gone=true, until none does). " +
+			"Use after an action that loads something instead of sleeping. Prints the matching lines with fresh refs.",
+		parameters: Type.Object({
+			title: Type.String({
+				description: "case-insensitive substring of the window title",
+			}),
+			text: Type.String({
+				description: "text to look for in element lines (case-insensitive)",
+			}),
+			gone: Type.Optional(Type.Boolean()),
+			timeout_ms: Type.Optional(
+				Type.Integer({ minimum: 100, description: "default 10000" }),
+			),
+		}),
+		executionMode: "sequential",
+		execute: async (_id, params, signal) => {
+			const args = [
+				"-Op",
+				"wait",
+				"-Title",
+				shellQuote(params.title),
+				"-Filter",
+				shellQuote(params.text),
+			];
+			if (params.gone) args.push("-Gone");
+			if (params.timeout_ms != null)
+				args.push("-TimeoutMs", String(params.timeout_ms));
+			const r = await runPS(wslToWin(uiaPs), args, signal);
+			if (r.code !== 0) throw new Error(`ui wait failed: ${firstLine(r)}`);
+			return {
+				content: [{ type: "text", text: r.stdout.trim() }],
+				details: {},
+			};
+		},
+	});
+
+	pi.registerTool({
 		name: "winshot_ui_act",
 		label: "Act on UI element",
 		description:
-			"Act on an element by ref from the latest winshot_ui_tree, without moving the mouse or needing the window in front. " +
-			"click: invoke/toggle/select/expand. type: replace the input's value. focus: give keyboard focus. " +
-			"Refs expire when winshot_ui_tree runs again; re-read the tree after actions that change the screen.",
+			"Act on an element by ref from the latest winshot_ui_tree/winshot_ui_wait, without moving the mouse or the user's focus. " +
+			"Classic Win32/WinForms inputs, buttons, checkboxes, lists and combo boxes get plain window messages (never activate the window); " +
+			"other controls use UI Automation and the result warns if the target app took the foreground. " +
+			"click: press/toggle/select/expand. type: replace the input's text. check/uncheck: set a checkbox. " +
+			"select: pick the element, or value=<item name> inside a list/combo. expand/collapse: tree items, combos. " +
+			"scroll: scroll the element into view. focus: moves the user's keyboard focus and the foreground window to the app, " +
+			"so it needs allow_foreground=true, only when the user agreed. Refs expire when the tree is read again.",
 		parameters: Type.Object({
 			ref: Type.String({ description: "e.g. e12" }),
 			action: Type.Union([
 				Type.Literal("click"),
 				Type.Literal("type"),
+				Type.Literal("check"),
+				Type.Literal("uncheck"),
+				Type.Literal("select"),
+				Type.Literal("expand"),
+				Type.Literal("collapse"),
+				Type.Literal("scroll"),
 				Type.Literal("focus"),
 			]),
 			value: Type.Optional(
-				Type.String({ description: "text for action=type" }),
+				Type.String({
+					description: "text for type, item name for select",
+				}),
+			),
+			allow_foreground: Type.Optional(
+				Type.Boolean({
+					description:
+						"permit focus to take the user's foreground window (only with the user's consent)",
+				}),
 			),
 		}),
 		executionMode: "sequential",
@@ -339,6 +406,7 @@ export default function winshot(pi: ExtensionAPI): void {
 				"-Value",
 				shellQuote(params.value ?? ""),
 			];
+			if (params.allow_foreground) args.push("-AllowForeground");
 			const r = await runPS(wslToWin(uiaPs), args, signal);
 			if (r.code !== 0) throw new Error(`ui act failed: ${firstLine(r)}`);
 			return {
@@ -426,7 +494,8 @@ export default function winshot(pi: ExtensionAPI): void {
 			" - monitor  : a single monitor by index (use winshot_list_monitors first)\n" +
 			" - active   : current foreground window (uses PrintWindow, occlusion-safe)\n" +
 			" - window   : window whose title contains the given substring; works even when the window is occluded.\n" +
-			"Pass bring_to_front=true to restore/foreground a minimized window before capture.\n" +
+			"A minimized window is refused, because restoring it would take the user's focus; pass bring_to_front=true " +
+			"only if the user agreed to have it restored and brought to the front.\n" +
 			"Output PNG is saved under /mnt/c/tmp/pi-winshot/ unless `out` is given.",
 		parameters: Type.Object({
 			mode: Type.Union([

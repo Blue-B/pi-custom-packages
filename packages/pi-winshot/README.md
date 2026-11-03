@@ -59,6 +59,19 @@ The agent calls these tools under the hood:
 | `winshot_mask` | redact regions (`black` / `pixelate` / `blur`) |
 | `winshot_resize` | downscale large captures before LLM round-trip |
 | `winshot_info` | report PNG dimensions |
+| `winshot_ui_tree` | read a window's controls as compact text with refs (native UI Automation) |
+| `winshot_ui_wait` | wait until an element appears or disappears |
+| `winshot_ui_act` | click / type / check / select / expand / scroll an element by ref |
+
+### Operating apps without disturbing you
+
+The agent can operate a background window while you keep gaming, browsing or typing elsewhere:
+
+- Classic Win32 / WinForms inputs, buttons, checkboxes, lists and combo boxes are driven with plain window messages (`WM_SETTEXT`, `BM_CLICK`, `LB_`/`CB_SETCURSEL`). They never activate the window, so your foreground app and keyboard stay where they are.
+- Other controls (WPF, UWP, Electron, tree items) use UI Automation patterns. Some apps bring themselves forward on these calls; the tool reports it when the target took the foreground.
+- `focus` and capturing a minimized window would take your focus, so they are refused unless the agent passes an explicit consent flag.
+
+The UI Automation engine (`scripts/WinShotUia.cs`) is compiled once into `%LOCALAPPDATA%\pi-winshot` together with an interop assembly imported from Windows' own `UIAutomationCore.dll`; nothing is downloaded.
 
 ### Slash commands
 
@@ -103,7 +116,7 @@ The `window` mode does not call `BitBlt`-on-screen. It calls Win32 `PrintWindow(
 
 Caveats:
 
-- Minimized windows → pass `bring_to_front=true` so we `ShowWindow(SW_RESTORE)` first.
+- Minimized windows → refused by default; `bring_to_front=true` restores and foregrounds the window first, which takes your focus.
 - DRM-protected video (Netflix, some players) → returns a black frame; this is a Windows DRM property, not a bug.
 - A handful of OpenGL/legacy games render via direct presentation and produce partial-black output — fall back to `bring_to_front=true`.
 
@@ -128,6 +141,8 @@ pi-winshot/
 │   ├── capture.ps1                 # capture engine (mode dispatcher)
 │   ├── edit.ps1                    # crop / mask / resize / info
 │   ├── list.ps1                    # list windows / monitors
+│   ├── uia.ps1                     # UI tree / wait / act entry point
+│   ├── WinShotUia.cs               # native UI Automation + window-message engine
 │   └── lib.ps1                     # P/Invoke + helpers (shared)
 └── README.md
 ```
