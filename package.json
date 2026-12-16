@@ -1,7 +1,7 @@
 {
   "name": "pi-custom-packages",
   "version": "0.1.0",
-  "description": "Packages for the pi coding agent: elapsed-time status, session guards, Herdr integration, Windows/WSL tools, a low-glare light terminal, and ChatGPT subscription account switching.",
+  "description": "Packages for the pi coding agent: elapsed-time status, session guards, Herdr integration, a light terminal, image generation, and opt-in Astra Persistent Mode.",
   "type": "module",
   "license": "MIT",
   "keywords": [
@@ -26,13 +26,11 @@
     "extensions": [
       "./packages/pi-bash-watchdog/extensions/bash-watchdog/index.ts",
       "./packages/pi-elapsed-timer/extensions/elapsed-timer/index.ts",
-      "./packages/pi-openai-accounts/extensions/openai-accounts/index.ts",
       "./packages/pi-gpt-img/extensions/gpt-img/index.ts",
       "./packages/pi-herdr-ask-blocked/extensions/herdr-ask-blocked/index.ts",
-      "./packages/pi-winshot/extensions/winshot/index.ts"
+      "./packages/pi-openai-persistent/extensions/openai-persistent/index.ts"
     ],
     "skills": [
-      "./packages/pi-winshot/skills/winshot",
       "./packages/pi-light-eyes/skills/light-eyes",
       "./packages/pi-webgpt-image/skills/webgpt-image"
     ],
