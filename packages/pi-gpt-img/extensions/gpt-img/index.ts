@@ -267,6 +267,7 @@ async function callCodexImage(
 	const postData = JSON.stringify(body);
 
 	return new Promise((resolve, reject) => {
+		let settled = false;
 		const req = https.request(
 			{
 				hostname: "chatgpt.com",
@@ -286,7 +287,6 @@ async function callCodexImage(
 				let imageB64: string | null = null;
 				let revised: string | null = null;
 				let text = "";
-				let settled = false;
 
 				const tryParseEvents = () => {
 					const events = buf.split("\n\n");
@@ -353,6 +353,7 @@ async function callCodexImage(
 				});
 			},
 		);
+		req.on("timeout", () => req.destroy(new Error("responses endpoint timeout")));
 		req.on("error", (e) => {
 			if (!settled) {
 				settled = true;
