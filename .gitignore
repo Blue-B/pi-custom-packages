@@ -4,3 +4,4 @@ dist/
 .vite-hooks
 pnpm-lock.yaml
 .DS_Store
+*.bak-*
