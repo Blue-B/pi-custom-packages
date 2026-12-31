@@ -5,7 +5,6 @@
 Small packages for the [pi coding agent](https://github.com/earendil-works/pi), kept in one repo.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
-[![pi](https://img.shields.io/badge/pi-tested%20on%200.84-8A2BE2)](https://github.com/earendil-works/pi)
 [![Node](https://img.shields.io/badge/node-%3E%3D18-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 
 None of these were planned. Each one started as a session that broke, or a thing
@@ -33,7 +32,7 @@ not take a subdirectory of a repository, so clone first and install from disk:
 git clone https://github.com/Blue-B/pi-custom-packages.git
 cd pi-custom-packages
 
-pi install ./packages/pi-winshot
+pi install ./packages/pi-openai-persistent
 ```
 
 Then `/reload` in pi.
@@ -61,23 +60,21 @@ binary); those are listed with the package and again under
 
 ### Windows desktop
 
-pi runs in WSL and cannot see the Windows desktop directly. `pi-winshot` captures
-it through `powershell.exe` over WSL interop, with no Linux-side installation.
+For Windows capture and app control, `pi-winshot` has moved to the separate [Sidehand](https://github.com/Blue-B/sidehand) project.
 
 | Package | What it does |
 | --- | --- |
-| [pi-winshot](./packages/pi-winshot) | Capture a screen, a region, a monitor, or one window even when five terminals sit on top of it. Then crop, resize, and mask the parts that should not reach the model. |
 | [pi-light-eyes](./packages/pi-light-eyes) | A light terminal that does not strain the eyes: soft off-white background, grayscale antialiasing, and D2Coding registered so `weight` actually applies. Ships the pi theme plus scripts that write the Windows Terminal scheme. |
 
 ### Everything else
 
 | Package | What it does |
 | --- | --- |
+| [pi-openai-persistent](./packages/pi-openai-persistent) | Adds `/persistent` for GPT-6.3 Astra using Pi's existing ChatGPT login. It is off by default and does not add Codex's background execution. |
 | [pi-gpt-img](./packages/pi-gpt-img) | A `gpt_img` tool for text-to-image and image-to-image on ChatGPT Images (gpt-image-2-codex), reusing the ChatGPT/Codex OAuth token pi already holds. |
 | [pi-herdr-ask-blocked](./packages/pi-herdr-ask-blocked) | [herdr](https://herdr.dev)'s sidebar shows a pane as working the entire time pi is actually waiting on an `ask_user_question` answer. This emits the blocked event herdr's own integration already listens for. |
 | [pi-prune-old-images](./packages/pi-prune-old-images) | Long screenshot-heavy sessions keep every image as base64 in memory and in the session file, even after compaction stops sending them. This drops images that compaction already passed, so a 603 MB session went to 163 MB and its pi process from 2.2 GB to 0.5 GB. Rewrites session files, so it is installed separately rather than through the root bundle. |
 | [pi-herdr-subagent-working](./packages/pi-herdr-subagent-working) | Keeps a herdr pane working while async `pi-subagents` children are still running. Replaces herdr's managed Pi reporter, so it is installed separately rather than through the root bundle. |
-| [pi-openai-accounts](./packages/pi-openai-accounts) | Switches between two ChatGPT subscription OAuth accounts (`openai`, `openai-account-2`). Preserves the account when changing models and rotates on quota errors without duplicate retries. `/openai-accounts` shows plan quotas through separate Codex credentials, with automatic account binding and no browser during refresh. Local token totals are shown separately. Requires Pi 0.99.2+; see the package README for first-time quota setup. |
 | [pi-webgpt-image](./packages/pi-webgpt-image) | `webgpt-image` skill: generates images by driving a logged-in ChatGPT web chat in the browser instead of the Codex image endpoint. `batch.sh` runs several chats at once for variations, and edits can stay inside one thread. Same backend and quality as `gpt_img`; the reason to use it is having only a web login, or wanting parallel chats. |
 
 ## Platform support
@@ -87,21 +84,17 @@ The other packages each want something specific.
 
 | Needs | Packages |
 | --- | --- |
-| Windows 10/11 with WSL2 and interop | winshot, light-eyes |
-| ffmpeg on `PATH` | winshot, gpt-img |
+| Windows 10/11 with WSL2 and interop | light-eyes |
+| ffmpeg on `PATH` | gpt-img |
+| Pi 1.10.0 tested, with `openai` Sign in with ChatGPT | openai-persistent |
 | [herdr](https://herdr.dev) with `herdr integration install pi` | herdr-ask-blocked |
 | [herdr](https://herdr.dev) and [pi-subagents](https://www.npmjs.com/package/pi-subagents); replaces the managed Pi reporter | herdr-subagent-working |
 | A ChatGPT or Codex OAuth login | gpt-img |
 | A ChatGPT web login plus a browser CLI (`ab`, or `agent-browser` via `WG_BROWSER`) | webgpt-image |
-| Pi 0.99.2+ and ChatGPT OAuth; Codex CLI file credentials for quota lookup | openai-accounts |
-
-Windows screen capture requires WSL interop; native Linux has no Windows desktop
-to capture.
 
 ## Requirements
 
-pi, tested on 0.84, and Node.js 18 or newer. Anything else is per package and
-listed above; each package README repeats its own.
+Use a current version of Pi. The packages have different runtime and tool requirements; see the table above and each package's README.
 
 ## Contributing
 

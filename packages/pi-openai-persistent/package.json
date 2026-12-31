@@ -1,0 +1,20 @@
+{
+  "name": "pi-openai-persistent",
+  "version": "0.1.0",
+  "description": "Opt-in Persistent reasoning for GPT-6.3 Astra in Pi with Sign in with ChatGPT.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": ["pi-package", "pi-extension", "pi-coding-agent", "pi"],
+  "files": ["extensions", "README.md", "LICENSE"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Blue-B/pi-custom-packages.git",
+    "directory": "packages/pi-openai-persistent"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "pi": {
+    "extensions": ["./extensions/openai-persistent/index.ts"]
+  }
+}

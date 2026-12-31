@@ -36,10 +36,10 @@ pure white is 19.4:1 and is what makes text feel heavy.
 
 ### 1. Measure before changing anything
 
-Do not trust the description of the problem. Capture the window and measure it.
+Capture the window and measure it. If [Sidehand](https://github.com/Blue-B/sidehand) is installed, use its Pi tool. Otherwise, use a screenshot of the same window.
 
 ```text
-winshot_capture  mode=window  title=<window substring>
+sidehand_capture  mode=window  title=<window substring>
 ```
 
 Then, on the captured PNG, check these three things in order:
