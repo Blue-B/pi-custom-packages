@@ -10,8 +10,8 @@ The pi bash tool's timeout unit is **seconds**, but models frequently pass milli
 
 - **Default fill.** If no timeout is set, applies a configurable default (300s).
 - **Millisecond detection.** Values ≥ 10,000 are assumed to be milliseconds and divided by 1000.
-- **Hard cap.** Values exceeding the maximum (900s) are clamped.
-- **Foreground server cap.** Commands matching common long-running patterns (dev servers, Windows interop, Python servers) are capped at a shorter limit (120s).
+- **Hard cap.** Values exceeding the maximum (1800s) are clamped.
+- **Foreground server cap.** Commands matching common long-running patterns (dev servers, Python servers) get a shorter limit (120s) when the model passed no timeout. An explicit timeout is kept.
 
 It also registers the command `/bash-watchdog-status` so you can inspect the current policy at runtime.
 
@@ -54,8 +54,8 @@ All options are read at extension load time (before starting a pi session). Set 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `PI_BASH_WATCHDOG_DEFAULT_SEC` | `300` | Timeout in seconds applied when the model passes no timeout. |
-| `PI_BASH_WATCHDOG_MAX_SEC` | `900` | Absolute maximum timeout in seconds. Any value above this is clamped. |
-| `PI_BASH_WATCHDOG_FOREGROUND_SEC` | `120` | Lower cap for commands identified as foreground long-runners (dev servers, Windows interop, etc.). |
+| `PI_BASH_WATCHDOG_MAX_SEC` | `1800` | Absolute maximum timeout in seconds. Any value above this is clamped. |
+| `PI_BASH_WATCHDOG_FOREGROUND_SEC` | `120` | Timeout for commands identified as foreground long-runners (dev servers, etc.) when none was passed. |
 | `PI_BASH_WATCHDOG_NOTIFY` | `"all"` | Notification verbosity: `"all"` – show effective timeout for every bash call (info for benign, warning for corrections). `"corrections"` – quiet unless a ms-style mistake or cap was applied. `"off"` – fully silent. |
 | `PI_BASH_WATCHDOG_QUIET=1` | – | Shorthand for `NOTIFY=off`. If set, overrides `PI_BASH_WATCHDOG_NOTIFY`. |
 

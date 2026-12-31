@@ -9,7 +9,7 @@
  * - Adds a sane default timeout to bash calls with no timeout.
  * - Converts common ms-style timeout mistakes: 120000 -> 120 seconds.
  * - Caps excessively long timeouts.
- * - Uses a shorter cap for likely foreground server / Windows interop commands.
+ * - Uses a shorter default for likely foreground servers when the model gave no timeout.
  *
  * NOTIFICATIONS (PI_BASH_WATCHDOG_NOTIFY):
  * - "all" (default): show the effective timeout for EVERY command, BEFORE it runs,
@@ -34,7 +34,7 @@ type BashInput = {
 };
 
 const DEFAULT_TIMEOUT_SEC = readPositiveInt("PI_BASH_WATCHDOG_DEFAULT_SEC", 300);
-const MAX_TIMEOUT_SEC = readPositiveInt("PI_BASH_WATCHDOG_MAX_SEC", 900);
+const MAX_TIMEOUT_SEC = readPositiveInt("PI_BASH_WATCHDOG_MAX_SEC", 1800);
 const FOREGROUND_TIMEOUT_SEC = readPositiveInt(
   "PI_BASH_WATCHDOG_FOREGROUND_SEC",
   120,
@@ -82,7 +82,6 @@ function isLikelyForegroundLongRunner(command: string): boolean {
   if (isProbablyDetached(command)) return false;
   const c = command.toLowerCase();
   return (
-    /\b(cmd\.exe|powershell(?:\.exe)?)\b/.test(c) ||
     /\b(npm|pnpm|yarn|bun)\s+(run\s+)?(dev|start|serve)\b/.test(c) ||
     /\b(uvicorn|gunicorn|fastapi|flask|streamlit|vite|next\s+dev)\b/.test(c) ||
     /\bpython\b.*\b(-m\s+http\.server|server|serve|app\.py)\b/.test(c) ||
@@ -93,6 +92,7 @@ function isLikelyForegroundLongRunner(command: string): boolean {
 
 type Normalized = {
   value: number;
+  explicit?: boolean; // the model chose this timeout itself
   msFrom?: number; // original ms-style value the model passed
   cappedFrom?: number; // pre-cap value (in seconds) before MAX clamp
 };
@@ -104,7 +104,7 @@ function normalizeTimeout(raw: unknown): Normalized {
   }
 
   let value = Math.ceil(raw);
-  const out: Normalized = { value };
+  const out: Normalized = { value, explicit: true };
 
   // pi bash timeout is seconds. Models often pass tool API milliseconds.
   // 120000 should mean 120s, not 33 hours.
@@ -140,7 +140,8 @@ export default function (pi: ExtensionAPI) {
     const corrected = norm.msFrom !== undefined || norm.cappedFrom !== undefined;
 
     let foregroundCapped = false;
-    if (isLikelyForegroundLongRunner(command) && next > FOREGROUND_TIMEOUT_SEC) {
+    // An explicit timeout is a decision: builds and tests that mention a server name must not die at 120s.
+    if (!norm.explicit && isLikelyForegroundLongRunner(command) && next > FOREGROUND_TIMEOUT_SEC) {
       next = FOREGROUND_TIMEOUT_SEC;
       foregroundCapped = true;
     }
