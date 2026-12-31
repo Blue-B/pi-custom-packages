@@ -11,15 +11,17 @@ use this path is the chat surface, not the pixels.
 
 ## Prerequisites
 
-- A browser CLI that exposes `open`, `eval`, `fill`, `click`, `press`, `tab close`.
-  Default is `ab` (the WSL wrapper that drives a real Windows Chrome); override with `WG_BROWSER`.
+- A browser CLI that exposes `open`, `eval`, `fill`, `click`, `press`, `tab close`:
+  `ab` by default, or the command named in `WG_BROWSER`. Check it first with
+  `command -v "${WG_BROWSER:-ab}"`; if it is missing, stop and tell the user instead of
+  driving a different browser.
 - That browser profile is logged into chatgpt.com. It is persistent, so this is a one-time login.
-- Check: `ab open https://chatgpt.com/` then look for `div[contenteditable="true"]`.
+- Check: `"${WG_BROWSER:-ab}" open https://chatgpt.com/` then look for `div[contenteditable="true"]`.
 
 ## Usage
 
 ```bash
-S=~/.pi/agent/skills/webgpt-image/scripts   # or the package path
+S=<this skill's directory>/scripts
 
 # one chat, one image (ChatGPT decides how many)
 $S/gen.sh /tmp/out "prompt"

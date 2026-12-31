@@ -34,6 +34,8 @@ pure white is 19.4:1 and is what makes text feel heavy.
 
 ## Procedure
 
+Script paths below are relative to the package root (two levels above this SKILL.md), not to this skill folder.
+
 ### 1. Measure before changing anything
 
 Capture the window and measure it. If [Sidehand](https://github.com/Blue-B/sidehand) is installed, use its Pi tool. Otherwise, use a screenshot of the same window.
