@@ -120,9 +120,10 @@ test("uses one official Herdr source for parent and async child state", async ()
         await handler(event, context);
       }
     };
+    let idle = true;
     const context = {
       mode: "tui",
-      isIdle: () => true,
+      isIdle: () => idle,
       sessionManager: {
         getSessionFile: () => sessionPath,
         getSessionId: () => "test-session-id",
@@ -158,6 +159,21 @@ test("uses one official Herdr source for parent and async child state", async ()
           request.method === "pane.report_agent" &&
           request.params.state === "idle",
       ),
+    );
+    const beforeTurn = requests.length;
+    idle = false;
+    await emit("agent_start", {}, context);
+    await waitFor(() =>
+      requests.slice(beforeTurn).some((request) => request.params.state === "working"),
+    );
+    // A later reporter may have advanced Herdr's sequence before Pi went idle.
+    const newerSequence = (Date.now() + 1) * 1000;
+    idle = true;
+    // Do not emit agent_settled: the existing poll must repair the status.
+    await waitFor(() =>
+      requests.slice(beforeTurn).some((request) =>
+        request.params.state === "idle" && request.params.seq >= newerSequence,
+      ), 4000,
     );
     await emit("session_shutdown", { reason: "quit" }, context);
 

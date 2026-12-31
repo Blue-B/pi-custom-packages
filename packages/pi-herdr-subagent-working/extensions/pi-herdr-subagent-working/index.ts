@@ -146,7 +146,8 @@ export default function (pi: ExtensionAPI) {
   let queuedState: QueuedState | undefined;
 
   function nextReportSeq(): number {
-    reportSeq += 1;
+    // A reporter that started later may have advanced Herdr's sequence.
+    reportSeq = Math.max(reportSeq + 1, Date.now() * 1000);
     return reportSeq;
   }
 
@@ -268,16 +269,17 @@ export default function (pi: ExtensionAPI) {
     queueState(next.state, next.message);
   }
 
-  function refreshLiveChildren(): void {
+  function refreshState(ctx: ExtensionContext): void {
     const next = countLiveRuns(currentAgentSessionPath);
-    if (next === null || next === liveChildren) return;
-    liveChildren = next;
+    if (next !== null) liveChildren = next;
+    agentActive = !ctx.isIdle();
     publishState();
   }
 
-  function startPolling(): void {
+  function startPolling(ctx: ExtensionContext): void {
     if (pollTimer) clearInterval(pollTimer);
-    pollTimer = setInterval(refreshLiveChildren, POLL_MS);
+    // Reconcile the parent too, even if a settled event was missed.
+    pollTimer = setInterval(() => refreshState(ctx), POLL_MS);
     pollTimer.unref?.();
   }
 
@@ -302,7 +304,7 @@ export default function (pi: ExtensionAPI) {
     liveChildren = countLiveRuns(currentAgentSessionPath) ?? 0;
     await reportSession(event.reason === "reload" ? "resume" : event.reason);
     agentActive = ctx.isIdle() === false;
-    startPolling();
+    startPolling(ctx);
     publishState(true);
   });
 
@@ -315,11 +317,7 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("agent_settled", (_event, ctx) => {
-    if (!rootSession || ctx.isIdle() !== true) return;
-    const next = countLiveRuns(currentAgentSessionPath);
-    if (next !== null) liveChildren = next;
-    agentActive = false;
-    publishState();
+    if (rootSession) refreshState(ctx);
   });
 
   pi.on("session_shutdown", () => {
