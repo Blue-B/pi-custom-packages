@@ -23,12 +23,25 @@ function saved(ctx: ExtensionContext) {
 	return entry?.type === "custom" && entry.data === true;
 }
 
+// A pi-subagents launch can start its child with Persistent Mode on:
+// options.extensionBindings = { "pi-openai-persistent/1": { "on": true } }
+function requestedByLauncher() {
+	try {
+		return JSON.parse(process.env.PI_SUBAGENT_EXTENSION_BINDINGS ?? "{}")["pi-openai-persistent/1"]?.on === true;
+	} catch {
+		return false;
+	}
+}
+
 function updateStatus(ctx: ExtensionContext) {
 	ctx.ui.setStatus(ENTRY, active(ctx) ? "∞ Persistent" : undefined);
 }
 
 export default function (pi: ExtensionAPI) {
-	pi.on("session_start", (_event, ctx) => updateStatus(ctx));
+	pi.on("session_start", (_event, ctx) => {
+		if (requestedByLauncher() && !saved(ctx) && unavailableReason(ctx) === undefined) pi.appendEntry(ENTRY, true);
+		updateStatus(ctx);
+	});
 	pi.on("session_tree", (_event, ctx) => updateStatus(ctx));
 	pi.on("model_select", (_event, ctx) => updateStatus(ctx));
 
