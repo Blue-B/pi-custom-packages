@@ -1,0 +1,38 @@
+#!/bin/bash
+# A wait-only helper for a service just started in the same shell. Never signals it.
+set -u
+if (( $# < 3 )) || [[ ! $1 =~ ^[1-9][0-9]{0,8}$ || ! $2 =~ ^[1-9][0-9]{0,5}$ ]]; then
+  echo 'Usage: pi-wait-ready PID LIMIT_SECONDS PROBE [ARGS...]' >&2
+  exit 2
+fi
+pid=$1
+limit=$2
+shift 2
+alive() {
+  if ! kill -0 "$pid" 2>/dev/null; then
+    echo "Service PID $pid exited or is inaccessible; check its startup log." >&2
+    exit 3
+  fi
+}
+SECONDS=0
+delay=1
+while (( SECONDS < limit )); do
+  alive
+  remaining=$((limit - SECONDS))
+  (( remaining > 0 )) || break
+  timeout -k 1 "$remaining" "$@"
+  status=$?
+  alive
+  case $status in
+    0) exit 0 ;;
+    1) ;;  # not ready yet
+    124) break ;;
+    *) echo "Readiness probe failed (exit $status)." >&2; exit "$status" ;;
+  esac
+  remaining=$((limit - SECONDS))
+  (( remaining > 0 )) || break
+  sleep "$((delay < remaining ? delay : remaining))" || exit 1
+  (( delay >= 4 )) || delay=$((delay * 2))
+done
+echo "Service did not become ready within ${limit}s." >&2
+exit 124

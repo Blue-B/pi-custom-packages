@@ -50,13 +50,13 @@ binary); those are listed with the package and again under
 
 | Package | What it does |
 | --- | --- |
-| [pi-bash-watchdog](./packages/pi-bash-watchdog) | pi's bash timeout is in seconds, and models keep passing milliseconds. Rewrites `120000` to `120`, caps foreground dev servers, fills a default when the field is missing. Adds `/bash-watchdog-status`. |
+| [pi-bash-watchdog](./packages/pi-bash-watchdog) | Corrects timeout units, limits foreground servers and catches long idle waits before execution. Suggests batching independent checks in codemode. Adds `/bash-watchdog-status`. |
 
 ### Work timing
 
 | Package | What it does |
 | --- | --- |
-| [pi-elapsed-timer](./packages/pi-elapsed-timer) | Shows elapsed time once a second while pi works on a request, then keeps the run's total in the footer. Uses the same timer as the standalone `elapsed-timer.ts` extension. |
+| [pi-elapsed-timer](./packages/pi-elapsed-timer) | Shows elapsed time and the current phase while pi works, then keeps the run’s total in the footer. |
 
 ### Windows desktop
 

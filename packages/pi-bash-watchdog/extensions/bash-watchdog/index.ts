@@ -27,6 +27,7 @@
  * REVERT: delete this file and run `/reload` in pi (or start a new session).
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { waitIssue } from "./waits.ts";
 
 type BashInput = {
   command?: unknown;
@@ -42,6 +43,9 @@ const FOREGROUND_TIMEOUT_SEC = readPositiveInt(
 
 type NotifyMode = "all" | "corrections" | "off";
 const NOTIFY_MODE: NotifyMode = resolveNotifyMode();
+const WAIT_SEC = process.env.PI_BASH_WATCHDOG_WAIT_SEC === "0"
+  ? 0 : readPositiveInt("PI_BASH_WATCHDOG_WAIT_SEC", 30);
+const CHECK_TOOLS = new Set(["read", "find", "ls", "grep", "bash", "Shell", "shell"]);
 
 function resolveNotifyMode(): NotifyMode {
   if (process.env.PI_BASH_WATCHDOG_QUIET === "1") return "off";
@@ -123,7 +127,50 @@ function normalizeTimeout(raw: unknown): Normalized {
 }
 
 export default function (pi: ExtensionAPI) {
-  pi.on("tool_call", async (event, ctx) => {
+  // Wait for evidence of serial probes. No extra model turn, no replay, no
+  // mutation of user scripts or machine-readable tool outputs.
+  let singleCalls = 0;
+  let suggested = false;
+  // Promise.allSettled can serialize a rejected Error as {}. Keep the reason
+  // (never the command) visible on the enclosing codemode result.
+  const blocked = new Map<string, string>();
+  pi.on("tool_result", (event) => {
+    if (event.toolName !== "codemode" || event.parentToolCallId) return;
+    const reason = blocked.get(event.toolCallId);
+    if (!reason) return;
+    blocked.delete(event.toolCallId);
+    return { content: [...event.content, { type: "text", text: reason }] };
+  });
+  pi.on("agent_start", () => {
+    singleCalls = 0;
+    suggested = false;
+    blocked.clear();
+  });
+  pi.on("turn_end", ({ toolResults }, ctx) => {
+    blocked.clear();
+    if (suggested || process.env.PI_BASH_WATCHDOG_BATCH === "off") return;
+    const result = toolResults.length === 1 ? toolResults[0] : undefined;
+    const nested = result?.nestedCalls;
+    let name = result?.toolName;
+    if (name === "codemode" && nested?.complete && nested.calls.length === 1 && nested.calls[0].status === "ok") {
+      name = nested.calls[0].name;
+    }
+    if (!name || !CHECK_TOOLS.has(name) || result?.isError) {
+      singleCalls = 0;
+      return;
+    }
+    singleCalls++;
+    if (singleCalls < 3 || ctx.signal?.aborted || ctx.hasPendingMessages() ||
+        !pi.getActiveTools().includes("codemode")) return;
+    suggested = true;
+    pi.sendMessage({
+      customType: "bash-watchdog:batch",
+      display: false,
+      content: "Three single-tool rounds. If more independent checks are needed, group them in one codemode call with Promise.allSettled (up to 4 at once); combine remote reads per host. Keep dependent steps and writes ordered. Do not repeat work.",
+    }, { deliverAs: "steer" });
+  });
+
+  pi.on("tool_call", (event, ctx) => {
     if (!isBashTool((event as { toolName?: unknown }).toolName)) return;
 
     const input = (event as { input?: BashInput }).input;
@@ -151,6 +198,17 @@ export default function (pi: ExtensionAPI) {
     const unchanged = before === next;
     if (!unchanged) input.timeout = next;
 
+    const issue = waitIssue(command, next, WAIT_SEC);
+    if (issue) {
+      if (NOTIFY_MODE !== "off" && ctx.hasUI) {
+        ctx.ui.notify("watchdog: 긴 대기 감지 · 실행 전 대기 방식 재검토", "warning");
+      }
+      const reason = "watchdog: this shell call did not start. " + issue +
+        " If the delay is essential, use a sufficient timeout and put # pi-watchdog:wait-ok on its own first line. Do not re-run successful sibling calls.";
+      if (event.parentToolCallId) blocked.set(event.parentToolCallId, reason);
+      return { block: true, reason };
+    }
+
     // --- notification policy ---
     if (NOTIFY_MODE === "off") return;
     // In "corrections" mode, stay silent unless we actually changed something.
@@ -172,7 +230,7 @@ export default function (pi: ExtensionAPI) {
     description: "Show bash watchdog timeout policy",
     handler: async (_args, ctx) => {
       ctx.ui.notify(
-        `bash-watchdog: default=${DEFAULT_TIMEOUT_SEC}s, max=${MAX_TIMEOUT_SEC}s, foreground=${FOREGROUND_TIMEOUT_SEC}s, notify=${NOTIFY_MODE}`,
+        `bash-watchdog: default=${DEFAULT_TIMEOUT_SEC}s, max=${MAX_TIMEOUT_SEC}s, foreground=${FOREGROUND_TIMEOUT_SEC}s, wait=${WAIT_SEC}s, batch=${process.env.PI_BASH_WATCHDOG_BATCH !== "off"}, notify=${NOTIFY_MODE}`,
         "info",
       );
     },

@@ -4,11 +4,12 @@ Shows how long pi has been working on the current request. The working row above
 the editor updates once a second:
 
 ```text
-4분 33초 동안 작업 중입니다
+4분 33초 동안 작업 중입니다 · 도구 실행
 ```
 
-When the run ends, the normal working message returns and the footer keeps its
-total, for example `✓ 4분 33초`.
+The row can show `응답 중` (assistant response), `도구 실행` (tool) or `입력 대기`
+(waiting for input). When the run ends, the normal working message returns and
+the footer keeps its total, for example `✓ 4분 33초`.
 
 ## Install
 
@@ -30,27 +31,23 @@ Do not load both copies: they would update the same working message and footer.
 
 ## Timing
 
-Timing starts at `agent_start` and ends at `agent_end`. A queued message is not
-counted until pi starts processing it. Tool execution and waits inside that run
-are included. This is wall-clock time, not model latency or token-generation time.
+The timer uses a monotonic clock from `agent_start` to `agent_end`, including
+tool calls and input waits. It shows whole seconds and leaves the previous
+footer total in place for runs shorter than one second. The working row shows
+input waits before active tools, and active tools before assistant responses.
 
-Each new run starts at zero. Seconds are rounded down, with minutes shown after
-60 seconds. Runs shorter than one second do not replace the footer total.
-The interval stops when the run ends or the session shuts down.
-
-No commands, model calls, subprocesses, or saved timing history are added.
-Messages stay in Korean, matching the original standalone extension.
-Non-interactive runs do not display the timer.
+The timer keeps no request history. It adds no commands, disk writes, model
+calls, or per-token callbacks. Non-interactive runs do not display the timer.
 
 ## Requirements and tests
 
-Tested with pi 1.0.0 and Node.js 22.22.2. No additional runtime dependencies.
-Uses pi's working-message and footer-status APIs in regular and fullscreen mode.
+Targets the Pi 1.12 extension API. No additional runtime dependencies.
+The Node.js tests simulate lifecycle events and the monotonic clock.
 
 From this package directory:
 
 ```bash
-npm test
+node --experimental-strip-types --test tests/*.test.mjs
 ```
 
 MIT. See [LICENSE](./LICENSE).

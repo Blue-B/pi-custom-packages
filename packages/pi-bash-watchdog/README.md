@@ -25,9 +25,39 @@ pi install ./packages/pi-bash-watchdog
 
 After install, run `/reload` in pi to activate.
 
+### Waits and batching
+
+Before execution, the watchdog asks the agent to reconsider long **leading** literal
+sleeps, simple local `date +%H%M` / `%H%M%S` less-than wait loops, and common
+single-line counted readiness polls after background launches that omit failure
+checks. It blocks only that call, including inside codemode. It never rewrites
+shell code, skips ahead to dependent work, or kills a task for being quiet.
+It is a heuristic, not a shell parser: embedded code, complex loops and external
+scripts may not be detected. Put `# pi-watchdog:wait-ok` on its own first line for
+a necessary wait. This retains timeout protection. Allow enough time for the work
+afterwards: a delay consuming the full timeout is still rejected.
+
+For a long-running service, capture `pid=$!` immediately after launch and check
+that it stays alive while probing readiness. The optional Bash helper is in
+`extensions/bash-watchdog/pi-wait-ready` (GNU timeout required):
+
+```bash
+pi-wait-ready "$pid" 60 bash -c 'test -s "$1"' _ "$ready_file"
+```
+
+Run it by path or link it on PATH. Use a fresh file. A probe returns 0 for
+ready, 1 for retry, anything else for failure. Probes are bounded and back off to
+4s. The helper does not stop the service. For a finite job use `wait "$pid"` and
+verify its output instead.
+
+When codemode is available, three consecutive single check/shell results can
+suggest batching independent probes via `Promise.allSettled` once per run.
+This is a contextual hint for the next model step, not automatic parallelization.
+Dependent work should stay ordered. Already batched calls reset the streak.
+
 ### Requirements
 
-- pi coding agent, tested on 0.84
+- Tested on Pi 1.12; run `npm test` with Node 22.19+.
 
 ## Usage
 
@@ -56,6 +86,8 @@ All options are read at extension load time (before starting a pi session). Set 
 | `PI_BASH_WATCHDOG_DEFAULT_SEC` | `300` | Timeout in seconds applied when the model passes no timeout. |
 | `PI_BASH_WATCHDOG_MAX_SEC` | `1800` | Absolute maximum timeout in seconds. Any value above this is clamped. |
 | `PI_BASH_WATCHDOG_FOREGROUND_SEC` | `120` | Timeout for commands identified as foreground long-runners (dev servers, etc.) when none was passed. |
+| `PI_BASH_WATCHDOG_WAIT_SEC` | `30` | Initial idle delay or minimum potential unguarded poll length in seconds. `0` disables wait checks. |
+| `PI_BASH_WATCHDOG_BATCH` | `on` | `off` disables the batching suggestion. |
 | `PI_BASH_WATCHDOG_NOTIFY` | `"all"` | Notification verbosity: `"all"` – show effective timeout for every bash call (info for benign, warning for corrections). `"corrections"` – quiet unless a ms-style mistake or cap was applied. `"off"` – fully silent. |
 | `PI_BASH_WATCHDOG_QUIET=1` | – | Shorthand for `NOTIFY=off`. If set, overrides `PI_BASH_WATCHDOG_NOTIFY`. |
 
